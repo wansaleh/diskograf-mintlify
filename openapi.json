@@ -809,12 +809,20 @@
                               },
                               "slug": {
                                 "type": "string"
+                              },
+                              "logo_url": {
+                                "default": null,
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
                               "id",
                               "name",
-                              "slug"
+                              "slug",
+                              "logo_url"
                             ],
                             "additionalProperties": false
                           }
@@ -5644,6 +5652,7 @@
               "type": "string",
               "enum": [
                 "released_at",
+                "published_at",
                 "song_count",
                 "title"
               ],
@@ -19687,6 +19696,99 @@
         }
       }
     },
+    "/v1/admin/songs/{songId}/official-mv-dismissal": {
+      "post": {
+        "operationId": "postV1AdminSongsBySongIdOfficialMvDismissal",
+        "tags": [
+          "Backstage"
+        ],
+        "summary": "Dismiss the official music video suggestion (backstage)",
+        "description": "Authenticated, admin-only, write-scoped. Stores `source_video_id` in `data.officialMvDismissed`. The suggestion route answers `ineligible` while that id is the song's current video.",
+        "security": [
+          {
+            "backstageBearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "songId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source_video_id": {
+                    "type": "string",
+                    "minLength": 11,
+                    "maxLength": 2048
+                  }
+                },
+                "required": [
+                  "source_video_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The song and its dismissed video id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "song_id": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "source_video_id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "song_id",
+                        "source_video_id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
     "/v1/admin/songs/{songId}/official-mv": {
       "patch": {
         "operationId": "patchV1AdminSongsBySongIdOfficialMv",
@@ -20839,6 +20941,70 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "socials": {
+                          "type": "object",
+                          "properties": {
+                            "website": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "instagram": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "twitter": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "tiktok": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "youtube": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "facebook": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "spotify": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "applemusic": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "website",
+                            "instagram",
+                            "twitter",
+                            "tiktok",
+                            "youtube",
+                            "facebook",
+                            "spotify",
+                            "applemusic"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -20847,7 +21013,8 @@
                         "birthDate",
                         "birthPlace",
                         "deathDate",
-                        "deathPlace"
+                        "deathPlace",
+                        "socials"
                       ],
                       "additionalProperties": false
                     }
@@ -20976,6 +21143,9 @@
           },
           "403": {
             "description": "Admin access revoked"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -25172,6 +25342,18 @@
               ]
             },
             "description": "Restrict to accounts with (yes) or without (no) a username."
+          },
+          {
+            "name": "claimed",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "yes",
+                "no"
+              ]
+            },
+            "description": "Restrict to accounts with (yes) or without (no) a claimed artist."
           },
           {
             "name": "cursor",
