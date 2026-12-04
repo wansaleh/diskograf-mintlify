@@ -70,7 +70,7 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT",
-        "description": "Short-lived chart token minted by GET /api/chart-access-token on diskograf.com for any signed-in user."
+        "description": "Chart token minted by GET /api/chart-access-token on diskograf.com for any signed-in user (valid 10 minutes), or an admin MCP token (`dskg_mcp_...`) whose owner is a live admin or super user."
       },
       "presenceBearerAuth": {
         "type": "http",
@@ -354,6 +354,27 @@
                           "title": {
                             "type": "string"
                           },
+                          "title_ms": {
+                            "default": null,
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "short_title": {
+                            "default": null,
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "short_title_ms": {
+                            "default": null,
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "order": {
                             "anyOf": [
                               {
@@ -383,6 +404,9 @@
                           "id",
                           "slug",
                           "title",
+                          "title_ms",
+                          "short_title",
+                          "short_title_ms",
                           "order",
                           "tag",
                           "icon_class"
@@ -481,6 +505,46 @@
               "maximum": 50
             },
             "description": "Max rows per category in scope. Omit for the default per-category caps (songs: 50, labels: 20, artists: 30, albums: 30)."
+          },
+          {
+            "name": "songs_limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "description": "Max song rows, overriding `limit`. Ignored unless scope is all or songs. Default 50."
+          },
+          {
+            "name": "artists_limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "description": "Max artist rows, overriding `limit`. Ignored unless scope is all or artists. Default 30."
+          },
+          {
+            "name": "albums_limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "description": "Max album rows, overriding `limit`. Ignored unless scope is all or albums. Default 30."
+          },
+          {
+            "name": "labels_limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "description": "Max label rows, overriding `limit`. Ignored unless scope is all or labels. Default 20."
           }
         ],
         "responses": {
@@ -578,6 +642,16 @@
                                   }
                                 ]
                               },
+                              "has_spotify": {
+                                "default": false,
+                                "description": "True when the song stores a Spotify track id or URI.",
+                                "type": "boolean"
+                              },
+                              "has_apple_music": {
+                                "default": false,
+                                "description": "True when the song stores an Apple Music track id.",
+                                "type": "boolean"
+                              },
                               "artists": {
                                 "type": "array",
                                 "items": {
@@ -590,11 +664,20 @@
                                     },
                                     "name": {
                                       "type": "string"
+                                    },
+                                    "username": {
+                                      "default": null,
+                                      "description": "The claimed account handle, if any.",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
                                     }
                                   },
                                   "required": [
                                     "id",
-                                    "name"
+                                    "name",
+                                    "username"
                                   ],
                                   "additionalProperties": false
                                 },
@@ -613,6 +696,8 @@
                               "youtube_video_url",
                               "youtube_views",
                               "youtube_views_per_day",
+                              "has_spotify",
+                              "has_apple_music",
                               "artists"
                             ],
                             "additionalProperties": false
@@ -636,7 +721,8 @@
                                 "enum": [
                                   "album",
                                   "ep",
-                                  "single"
+                                  "single",
+                                  "compilation"
                                 ],
                                 "description": "Album release type."
                               },
@@ -689,6 +775,14 @@
                                         "string",
                                         "null"
                                       ]
+                                    },
+                                    "username": {
+                                      "default": null,
+                                      "description": "The claimed account handle, if any.",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -696,7 +790,8 @@
                                     "name",
                                     "prefix_title",
                                     "is_group",
-                                    "avatar_url"
+                                    "avatar_url",
+                                    "username"
                                   ],
                                   "additionalProperties": false
                                 },
@@ -778,6 +873,14 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "username": {
+                                "default": null,
+                                "description": "The claimed account handle, if any.",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -789,7 +892,8 @@
                               "total_songs",
                               "total_credits",
                               "disambiguator",
-                              "avatar_url"
+                              "avatar_url",
+                              "username"
                             ],
                             "additionalProperties": false
                           }
@@ -847,6 +951,312 @@
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "description": "Origin/Referer is not diskograf.com."
+          }
+        }
+      }
+    },
+    "/v1/search/index": {
+      "get": {
+        "operationId": "getV1SearchIndex",
+        "tags": [
+          "Search"
+        ],
+        "summary": "Download the local search index",
+        "description": "Every artist, album and label that /v1/search can return, in the same row shapes, plus the raw artist and label text album search matches on. Lets a client rank these three sections locally. Callable only from diskograf.com (Origin/Referer checked).",
+        "responses": {
+          "200": {
+            "description": "The artist, album and label index.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "artists": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "slug": {
+                                "type": "string"
+                              },
+                              "prefix_title": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "is_group": {
+                                "type": [
+                                  "boolean",
+                                  "null"
+                                ]
+                              },
+                              "total_songs": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "total_credits": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "disambiguator": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "avatar_url": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "username": {
+                                "default": null,
+                                "description": "The claimed account handle, if any.",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "aliases": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "slug",
+                              "prefix_title",
+                              "is_group",
+                              "total_songs",
+                              "total_credits",
+                              "disambiguator",
+                              "avatar_url",
+                              "username",
+                              "aliases"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "albums": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "album_type": {
+                                "type": "string",
+                                "enum": [
+                                  "album",
+                                  "ep",
+                                  "single",
+                                  "compilation"
+                                ],
+                                "description": "Album release type."
+                              },
+                              "artwork_url": {
+                                "description": "Absolute CDN URL for the album artwork.",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "song_count": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "latest_released_at": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "artists": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "prefix_title": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "is_group": {
+                                      "type": [
+                                        "boolean",
+                                        "null"
+                                      ]
+                                    },
+                                    "avatar_url": {
+                                      "description": "Resolved public CDN URL for the artist avatar.",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "username": {
+                                      "default": null,
+                                      "description": "The claimed account handle, if any.",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "name",
+                                    "prefix_title",
+                                    "is_group",
+                                    "avatar_url",
+                                    "username"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "description": "Explicit album artists, or primary artists resolved from visible tracks."
+                              },
+                              "match": {
+                                "type": "object",
+                                "properties": {
+                                  "artist": {
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "artist",
+                                  "label"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "title",
+                              "album_type",
+                              "artwork_url",
+                              "song_count",
+                              "latest_released_at",
+                              "artists",
+                              "match"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "labels": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "slug": {
+                                "type": "string"
+                              },
+                              "logo_url": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "formerly_known_as": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "song_count": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "slug",
+                              "logo_url",
+                              "formerly_known_as",
+                              "song_count"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "artists",
+                        "albums",
+                        "labels"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
           },
           "403": {
             "description": "Origin/Referer is not diskograf.com."
@@ -1778,6 +2188,14 @@
                             "type": "boolean",
                             "description": "True when the signed-in editor claimed this artist."
                           },
+                          "username": {
+                            "default": null,
+                            "description": "The claimed account handle, if any.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "matched_alias": {
                             "description": "The alias the keyword matched, when the match was on an alias rather than the name.",
                             "type": [
@@ -1808,6 +2226,7 @@
                           "total_songs",
                           "data",
                           "is_own_artist",
+                          "username",
                           "matched_alias",
                           "role",
                           "top_song"
@@ -1926,7 +2345,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "Origin or account is not allowed."
+            "description": "Origin or account is not allowed, or the account has a submission ban (`submission_banned`)."
           },
           "409": {
             "description": "A request with this Idempotency-Key is already in progress."
@@ -2496,6 +2915,16 @@
                               }
                             ]
                           },
+                          "has_spotify": {
+                            "default": false,
+                            "description": "True when the song stores a Spotify track id or URI.",
+                            "type": "boolean"
+                          },
+                          "has_apple_music": {
+                            "default": false,
+                            "description": "True when the song stores an Apple Music track id.",
+                            "type": "boolean"
+                          },
                           "artists": {
                             "type": "array",
                             "items": {
@@ -2508,11 +2937,20 @@
                                 },
                                 "name": {
                                   "type": "string"
+                                },
+                                "username": {
+                                  "default": null,
+                                  "description": "The claimed account handle, if any.",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
                                 }
                               },
                               "required": [
                                 "id",
-                                "name"
+                                "name",
+                                "username"
                               ],
                               "additionalProperties": false
                             },
@@ -2531,7 +2969,171 @@
                           "youtube_video_url",
                           "youtube_views",
                           "youtube_views_per_day",
+                          "has_spotify",
+                          "has_apple_music",
                           "artists"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Total rows matching the query, ignoring page size and position."
+                        },
+                        "limit": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Page size actually applied. Bounded by apiConfig.maxLimit (80)."
+                        },
+                        "offset": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Zero-based row offset of this page. Legacy field when a cursor is used."
+                        },
+                        "next_cursor": {
+                          "description": "Opaque cursor for the next page. Null means there is no next page.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "total",
+                        "limit",
+                        "offset"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        }
+      }
+    },
+    "/v1/songs/years": {
+      "get": {
+        "operationId": "getV1SongsYears",
+        "tags": [
+          "Songs"
+        ],
+        "summary": "Count songs per release year",
+        "description": "Published songs counted per UTC release year, newest year first, under the same filters as GET /v1/songs. `released_from`, `released_to`, paging and sort are ignored, so every year stays listed while a year is picked. Songs without a release date are left out.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Keyword search across title and credited artists. Supports yt:\"...\" for a case-insensitive literal substring match in the cached YouTube title, channel name, and description."
+          },
+          {
+            "name": "genre",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Genre slug. Repeat the parameter or comma-separate for several."
+          },
+          {
+            "name": "exclude_genre",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Exclude songs with any selected genre slug. Repeat or comma-separate, up to ten slugs."
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Role slug. Repeat the parameter or comma-separate for several."
+          },
+          {
+            "name": "gender",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "male",
+                "female",
+                "undisclosed"
+              ]
+            },
+            "description": "Match any primary credited individual artist."
+          },
+          {
+            "name": "artist_id",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Restrict to songs credited to this artist."
+          },
+          {
+            "name": "label_id",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Restrict to songs released on this label."
+          },
+          {
+            "name": "with_artist_id",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Restrict to songs that also credit this artist, in any role."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Song counts per release year.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "year": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "song_count": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "year",
+                          "song_count"
                         ],
                         "additionalProperties": false
                       }
@@ -2709,6 +3311,16 @@
                               }
                             ]
                           },
+                          "has_spotify": {
+                            "default": false,
+                            "description": "True when the song stores a Spotify track id or URI.",
+                            "type": "boolean"
+                          },
+                          "has_apple_music": {
+                            "default": false,
+                            "description": "True when the song stores an Apple Music track id.",
+                            "type": "boolean"
+                          },
                           "artists": {
                             "type": "array",
                             "items": {
@@ -2772,6 +3384,8 @@
                           "youtube_video_url",
                           "youtube_views",
                           "youtube_views_per_day",
+                          "has_spotify",
+                          "has_apple_music",
                           "artists",
                           "artwork_thumb_url",
                           "lyrics_preview",
@@ -3185,6 +3799,27 @@
                                       "title": {
                                         "type": "string"
                                       },
+                                      "title_ms": {
+                                        "default": null,
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "short_title": {
+                                        "default": null,
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "short_title_ms": {
+                                        "default": null,
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
                                       "slug": {
                                         "type": [
                                           "string",
@@ -3213,6 +3848,9 @@
                                     "required": [
                                       "id",
                                       "title",
+                                      "title_ms",
+                                      "short_title",
+                                      "short_title_ms",
                                       "slug",
                                       "tag",
                                       "order"
@@ -3338,11 +3976,20 @@
                                         },
                                         "name": {
                                           "type": "string"
+                                        },
+                                        "username": {
+                                          "default": null,
+                                          "description": "The claimed account handle, if any.",
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
                                         }
                                       },
                                       "required": [
                                         "id",
-                                        "name"
+                                        "name",
+                                        "username"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -3423,11 +4070,20 @@
                                         },
                                         "name": {
                                           "type": "string"
+                                        },
+                                        "username": {
+                                          "default": null,
+                                          "description": "The claimed account handle, if any.",
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
                                         }
                                       },
                                       "required": [
                                         "id",
-                                        "name"
+                                        "name",
+                                        "username"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -4519,6 +5175,16 @@
                                   }
                                 ]
                               },
+                              "has_spotify": {
+                                "default": false,
+                                "description": "True when the song stores a Spotify track id or URI.",
+                                "type": "boolean"
+                              },
+                              "has_apple_music": {
+                                "default": false,
+                                "description": "True when the song stores an Apple Music track id.",
+                                "type": "boolean"
+                              },
                               "artists": {
                                 "type": "array",
                                 "items": {
@@ -4531,11 +5197,20 @@
                                     },
                                     "name": {
                                       "type": "string"
+                                    },
+                                    "username": {
+                                      "default": null,
+                                      "description": "The claimed account handle, if any.",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
                                     }
                                   },
                                   "required": [
                                     "id",
-                                    "name"
+                                    "name",
+                                    "username"
                                   ],
                                   "additionalProperties": false
                                 },
@@ -4554,6 +5229,8 @@
                               "youtube_video_url",
                               "youtube_views",
                               "youtube_views_per_day",
+                              "has_spotify",
+                              "has_apple_music",
                               "artists"
                             ],
                             "additionalProperties": false
@@ -4643,6 +5320,16 @@
                                   }
                                 ]
                               },
+                              "has_spotify": {
+                                "default": false,
+                                "description": "True when the song stores a Spotify track id or URI.",
+                                "type": "boolean"
+                              },
+                              "has_apple_music": {
+                                "default": false,
+                                "description": "True when the song stores an Apple Music track id.",
+                                "type": "boolean"
+                              },
                               "artists": {
                                 "type": "array",
                                 "items": {
@@ -4655,11 +5342,20 @@
                                     },
                                     "name": {
                                       "type": "string"
+                                    },
+                                    "username": {
+                                      "default": null,
+                                      "description": "The claimed account handle, if any.",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
                                     }
                                   },
                                   "required": [
                                     "id",
-                                    "name"
+                                    "name",
+                                    "username"
                                   ],
                                   "additionalProperties": false
                                 },
@@ -4678,6 +5374,8 @@
                               "youtube_video_url",
                               "youtube_views",
                               "youtube_views_per_day",
+                              "has_spotify",
+                              "has_apple_music",
                               "artists"
                             ],
                             "additionalProperties": false
@@ -4767,6 +5465,16 @@
                                   }
                                 ]
                               },
+                              "has_spotify": {
+                                "default": false,
+                                "description": "True when the song stores a Spotify track id or URI.",
+                                "type": "boolean"
+                              },
+                              "has_apple_music": {
+                                "default": false,
+                                "description": "True when the song stores an Apple Music track id.",
+                                "type": "boolean"
+                              },
                               "artists": {
                                 "type": "array",
                                 "items": {
@@ -4779,11 +5487,20 @@
                                     },
                                     "name": {
                                       "type": "string"
+                                    },
+                                    "username": {
+                                      "default": null,
+                                      "description": "The claimed account handle, if any.",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
                                     }
                                   },
                                   "required": [
                                     "id",
-                                    "name"
+                                    "name",
+                                    "username"
                                   ],
                                   "additionalProperties": false
                                 },
@@ -4802,6 +5519,8 @@
                               "youtube_video_url",
                               "youtube_views",
                               "youtube_views_per_day",
+                              "has_spotify",
+                              "has_apple_music",
                               "artists"
                             ],
                             "additionalProperties": false
@@ -5586,7 +6305,7 @@
           "Albums"
         ],
         "summary": "List albums",
-        "description": "Published albums with at least one published, non-deleted song and resolved artist avatar URLs. Returned whole by default; pass `limit` to page through them instead, optionally with `artist_id`, `label_id`, `genre`, `exclude_genre`, `keyword`, and an order. `meta.total` is then the filtered total, not the page size.",
+        "description": "Published albums with at least one published, non-deleted song and resolved artist avatar URLs. Returned whole by default; pass `limit` to page through them instead, optionally with `artist_id`, `label_id`, `genre`, `exclude_genre`, `album_type`, `keyword`, and an order. `meta.total` is then the filtered total, not the page size.",
         "parameters": [
           {
             "name": "keyword",
@@ -5627,6 +6346,32 @@
               "type": "string"
             },
             "description": "Exclude albums with any selected genre slug on published, non-deleted member songs. Repeat or comma-separate, up to ten slugs. Exclusions override inclusions. Requires `limit`."
+          },
+          {
+            "name": "album_type",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Restrict to albums of these release types: `album`, `ep`, `single`, `compilation`. Repeat or comma-separate, up to four values. Requires `limit`."
+          },
+          {
+            "name": "released_from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Inclusive lower bound (yyyy-MM-dd) on the album release date, or its latest visible song date. Requires `limit`."
+          },
+          {
+            "name": "released_to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Inclusive upper bound (yyyy-MM-dd) on the album release date, or its latest visible song date. Requires `limit`."
           },
           {
             "name": "limit",
@@ -5698,7 +6443,8 @@
                             "enum": [
                               "album",
                               "ep",
-                              "single"
+                              "single",
+                              "compilation"
                             ],
                             "description": "Album release type."
                           },
@@ -5751,6 +6497,14 @@
                                     "string",
                                     "null"
                                   ]
+                                },
+                                "username": {
+                                  "default": null,
+                                  "description": "The claimed account handle, if any.",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
                                 }
                               },
                               "required": [
@@ -5758,7 +6512,8 @@
                                 "name",
                                 "prefix_title",
                                 "is_group",
-                                "avatar_url"
+                                "avatar_url",
+                                "username"
                               ],
                               "additionalProperties": false
                             },
@@ -5871,7 +6626,8 @@
                           "enum": [
                             "album",
                             "ep",
-                            "single"
+                            "single",
+                            "compilation"
                           ],
                           "description": "Album release type."
                         },
@@ -5906,6 +6662,44 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "links": {
+                          "default": {
+                            "youtube": null,
+                            "spotify": null,
+                            "apple_music": null
+                          },
+                          "description": "Streaming links for the whole album; null when not set.",
+                          "type": "object",
+                          "properties": {
+                            "youtube": {
+                              "description": "YouTube Music album playlist URL.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "spotify": {
+                              "description": "Spotify album URL.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "apple_music": {
+                              "description": "Apple Music album URL.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "youtube",
+                            "spotify",
+                            "apple_music"
+                          ],
+                          "additionalProperties": false
                         },
                         "released_at": {
                           "type": "string",
@@ -5942,6 +6736,14 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "username": {
+                                "default": null,
+                                "description": "The claimed account handle, if any.",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -5949,7 +6751,8 @@
                               "name",
                               "prefix_title",
                               "is_group",
-                              "avatar_url"
+                              "avatar_url",
+                              "username"
                             ],
                             "additionalProperties": false
                           }
@@ -6067,6 +6870,16 @@
                                   }
                                 ]
                               },
+                              "has_spotify": {
+                                "default": false,
+                                "description": "True when the song stores a Spotify track id or URI.",
+                                "type": "boolean"
+                              },
+                              "has_apple_music": {
+                                "default": false,
+                                "description": "True when the song stores an Apple Music track id.",
+                                "type": "boolean"
+                              },
                               "artists": {
                                 "type": "array",
                                 "items": {
@@ -6079,11 +6892,20 @@
                                     },
                                     "name": {
                                       "type": "string"
+                                    },
+                                    "username": {
+                                      "default": null,
+                                      "description": "The claimed account handle, if any.",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
                                     }
                                   },
                                   "required": [
                                     "id",
-                                    "name"
+                                    "name",
+                                    "username"
                                   ],
                                   "additionalProperties": false
                                 },
@@ -6152,6 +6974,16 @@
                                 ],
                                 "description": "Apple Music URL for this track."
                               },
+                              "genre_ids": {
+                                "default": [],
+                                "description": "Ids of the genres assigned to this song.",
+                                "type": "array",
+                                "items": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
                               "position": {
                                 "type": "integer",
                                 "minimum": -9007199254740991,
@@ -6170,12 +7002,15 @@
                               "youtube_video_url",
                               "youtube_views",
                               "youtube_views_per_day",
+                              "has_spotify",
+                              "has_apple_music",
                               "artists",
                               "date_type",
                               "duration_ms",
                               "youtube_duration_seconds",
                               "spotify_url",
                               "apple_music_url",
+                              "genre_ids",
                               "position"
                             ],
                             "additionalProperties": false
@@ -6188,6 +7023,7 @@
                         "album_type",
                         "artwork_url",
                         "artwork_colors",
+                        "links",
                         "released_at",
                         "artists",
                         "genres",
@@ -6966,12 +7802,29 @@
                           "role": {
                             "type": "string",
                             "description": "The artist's most primary credited role title."
+                          },
+                          "username": {
+                            "default": null,
+                            "description": "The claimed account handle, if any.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "avatar_url": {
+                            "description": "64px square face crop, or null when the artist has no avatar.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           }
                         },
                         "required": [
                           "id",
                           "name",
-                          "role"
+                          "role",
+                          "username",
+                          "avatar_url"
                         ],
                         "additionalProperties": false
                       }
@@ -7224,12 +8077,20 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "username": {
+                                "default": null,
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
                               "id",
                               "name",
-                              "prefix_title"
+                              "prefix_title",
+                              "username"
                             ],
                             "additionalProperties": false
                           }
@@ -7643,6 +8504,16 @@
                               }
                             ]
                           },
+                          "has_spotify": {
+                            "default": false,
+                            "description": "True when the song stores a Spotify track id or URI.",
+                            "type": "boolean"
+                          },
+                          "has_apple_music": {
+                            "default": false,
+                            "description": "True when the song stores an Apple Music track id.",
+                            "type": "boolean"
+                          },
                           "artists": {
                             "type": "array",
                             "items": {
@@ -7655,11 +8526,20 @@
                                 },
                                 "name": {
                                   "type": "string"
+                                },
+                                "username": {
+                                  "default": null,
+                                  "description": "The claimed account handle, if any.",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
                                 }
                               },
                               "required": [
                                 "id",
-                                "name"
+                                "name",
+                                "username"
                               ],
                               "additionalProperties": false
                             },
@@ -7678,6 +8558,8 @@
                           "youtube_video_url",
                           "youtube_views",
                           "youtube_views_per_day",
+                          "has_spotify",
+                          "has_apple_music",
                           "artists"
                         ],
                         "additionalProperties": false
@@ -7742,7 +8624,7 @@
           "Artists"
         ],
         "summary": "List an artist's labels",
-        "description": "Labels on published, non-deleted songs where this artist is credited in any role. Each label includes a nullable logo_url, containing a public B2 object key or an existing URL. Counts each song once per label. Excludes deleted labels. Ordered by song count descending, then name ascending. Empty when no visible credited song has a label.",
+        "description": "Labels on published, non-deleted songs where this artist is credited in any role. Each label includes a nullable logo_url, containing a public B2 object key or an existing URL. Counts each song once per label. Excludes deleted labels. Ordered by song count descending, then name ascending. Returns every label by default; pass `limit` and `offset` to page, and `q` to match names. `meta.total` counts every matching label. Empty when no visible credited song has a label.",
         "parameters": [
           {
             "name": "artistId",
@@ -7750,6 +8632,35 @@
             "required": true,
             "schema": {
               "type": "integer"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
             }
           }
         ],
@@ -7791,6 +8702,123 @@
                           "name",
                           "logo_url",
                           "song_count"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Total rows matching the query, ignoring page size and position."
+                        },
+                        "limit": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Page size actually applied. Bounded by apiConfig.maxLimit (80)."
+                        },
+                        "offset": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Zero-based row offset of this page. Legacy field when a cursor is used."
+                        },
+                        "next_cursor": {
+                          "description": "Opaque cursor for the next page. Null means there is no next page.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "total",
+                        "limit",
+                        "offset"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        }
+      }
+    },
+    "/v1/artists/{artistId}/similar": {
+      "get": {
+        "operationId": "getV1ArtistsByArtistIdSimilar",
+        "tags": [
+          "Artists"
+        ],
+        "summary": "List similar artists",
+        "description": "Up to 12 lead performers similar to this artist. Ranked by a weighted score of editor-picked associated acts, shared song credits, rarity-weighted genre overlap, and overlapping active years. Candidates need at least two published lead-performer songs. Empty when nothing matches.",
+        "parameters": [
+          {
+            "name": "artistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Similar artists, most similar first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "slug": {
+                            "type": "string"
+                          },
+                          "username": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "avatar_url": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "slug",
+                          "username",
+                          "avatar_url"
                         ],
                         "additionalProperties": false
                       }
@@ -8866,6 +9894,16 @@
                                   }
                                 ]
                               },
+                              "has_spotify": {
+                                "default": false,
+                                "description": "True when the song stores a Spotify track id or URI.",
+                                "type": "boolean"
+                              },
+                              "has_apple_music": {
+                                "default": false,
+                                "description": "True when the song stores an Apple Music track id.",
+                                "type": "boolean"
+                              },
                               "artists": {
                                 "type": "array",
                                 "items": {
@@ -8878,11 +9916,20 @@
                                     },
                                     "name": {
                                       "type": "string"
+                                    },
+                                    "username": {
+                                      "default": null,
+                                      "description": "The claimed account handle, if any.",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
                                     }
                                   },
                                   "required": [
                                     "id",
-                                    "name"
+                                    "name",
+                                    "username"
                                   ],
                                   "additionalProperties": false
                                 },
@@ -8951,6 +9998,16 @@
                                 ],
                                 "description": "Apple Music URL for this track."
                               },
+                              "genre_ids": {
+                                "default": [],
+                                "description": "Ids of the genres assigned to this song.",
+                                "type": "array",
+                                "items": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
                               "writers": {
                                 "default": [],
                                 "type": "array",
@@ -8986,13 +10043,46 @@
                               "youtube_video_url",
                               "youtube_views",
                               "youtube_views_per_day",
+                              "has_spotify",
+                              "has_apple_music",
                               "artists",
                               "date_type",
                               "duration_ms",
                               "youtube_duration_seconds",
                               "spotify_url",
                               "apple_music_url",
+                              "genre_ids",
                               "writers"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "genres": {
+                          "default": [],
+                          "description": "Distinct genres of the list songs, ordered by song count descending, then title.",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "slug": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "title",
+                              "slug"
                             ],
                             "additionalProperties": false
                           }
@@ -9016,7 +10106,8 @@
                                 "enum": [
                                   "album",
                                   "ep",
-                                  "single"
+                                  "single",
+                                  "compilation"
                                 ],
                                 "description": "Album release type."
                               },
@@ -9069,6 +10160,14 @@
                                         "string",
                                         "null"
                                       ]
+                                    },
+                                    "username": {
+                                      "default": null,
+                                      "description": "The claimed account handle, if any.",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -9076,7 +10175,8 @@
                                     "name",
                                     "prefix_title",
                                     "is_group",
-                                    "avatar_url"
+                                    "avatar_url",
+                                    "username"
                                   ],
                                   "additionalProperties": false
                                 },
@@ -9107,6 +10207,7 @@
                         "show_writers",
                         "content_type",
                         "songs",
+                        "genres",
                         "albums"
                       ],
                       "additionalProperties": false
@@ -9310,6 +10411,13 @@
                                 "type": "integer",
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
+                              },
+                              "album_count": {
+                                "default": 0,
+                                "description": "Published albums with at least one published, non-deleted song in this genre. Matches the `genre` filter on /v1/albums.",
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
                               }
                             },
                             "required": [
@@ -9318,7 +10426,8 @@
                               "title",
                               "color",
                               "image_url",
-                              "song_count"
+                              "song_count",
+                              "album_count"
                             ],
                             "additionalProperties": false
                           }
@@ -9407,6 +10516,16 @@
                                     }
                                   ]
                                 },
+                                "has_spotify": {
+                                  "default": false,
+                                  "description": "True when the song stores a Spotify track id or URI.",
+                                  "type": "boolean"
+                                },
+                                "has_apple_music": {
+                                  "default": false,
+                                  "description": "True when the song stores an Apple Music track id.",
+                                  "type": "boolean"
+                                },
                                 "artists": {
                                   "type": "array",
                                   "items": {
@@ -9419,11 +10538,20 @@
                                       },
                                       "name": {
                                         "type": "string"
+                                      },
+                                      "username": {
+                                        "default": null,
+                                        "description": "The claimed account handle, if any.",
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
                                       }
                                     },
                                     "required": [
                                       "id",
-                                      "name"
+                                      "name",
+                                      "username"
                                     ],
                                     "additionalProperties": false
                                   },
@@ -9442,6 +10570,8 @@
                                 "youtube_video_url",
                                 "youtube_views",
                                 "youtube_views_per_day",
+                                "has_spotify",
+                                "has_apple_music",
                                 "artists"
                               ],
                               "additionalProperties": false
@@ -9740,6 +10870,16 @@
                                   }
                                 ]
                               },
+                              "has_spotify": {
+                                "default": false,
+                                "description": "True when the song stores a Spotify track id or URI.",
+                                "type": "boolean"
+                              },
+                              "has_apple_music": {
+                                "default": false,
+                                "description": "True when the song stores an Apple Music track id.",
+                                "type": "boolean"
+                              },
                               "artists": {
                                 "type": "array",
                                 "items": {
@@ -9752,11 +10892,20 @@
                                     },
                                     "name": {
                                       "type": "string"
+                                    },
+                                    "username": {
+                                      "default": null,
+                                      "description": "The claimed account handle, if any.",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
                                     }
                                   },
                                   "required": [
                                     "id",
-                                    "name"
+                                    "name",
+                                    "username"
                                   ],
                                   "additionalProperties": false
                                 },
@@ -9775,6 +10924,8 @@
                               "youtube_video_url",
                               "youtube_views",
                               "youtube_views_per_day",
+                              "has_spotify",
+                              "has_apple_music",
                               "artists"
                             ],
                             "additionalProperties": false
@@ -9864,6 +11015,16 @@
                                   }
                                 ]
                               },
+                              "has_spotify": {
+                                "default": false,
+                                "description": "True when the song stores a Spotify track id or URI.",
+                                "type": "boolean"
+                              },
+                              "has_apple_music": {
+                                "default": false,
+                                "description": "True when the song stores an Apple Music track id.",
+                                "type": "boolean"
+                              },
                               "artists": {
                                 "type": "array",
                                 "items": {
@@ -9876,11 +11037,20 @@
                                     },
                                     "name": {
                                       "type": "string"
+                                    },
+                                    "username": {
+                                      "default": null,
+                                      "description": "The claimed account handle, if any.",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
                                     }
                                   },
                                   "required": [
                                     "id",
-                                    "name"
+                                    "name",
+                                    "username"
                                   ],
                                   "additionalProperties": false
                                 },
@@ -9899,6 +11069,8 @@
                               "youtube_video_url",
                               "youtube_views",
                               "youtube_views_per_day",
+                              "has_spotify",
+                              "has_apple_music",
                               "artists"
                             ],
                             "additionalProperties": false
@@ -9937,7 +11109,7 @@
           "Genres"
         ],
         "summary": "List genres",
-        "description": "The full genre taxonomy with a song count each. The list is small — dozens of rows — and is returned whole rather than paginated.",
+        "description": "The full genre taxonomy with a song count and an album count each. The list is small — dozens of rows — and is returned whole rather than paginated.",
         "responses": {
           "200": {
             "description": "All genres.",
@@ -9982,6 +11154,13 @@
                             "type": "integer",
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
+                          },
+                          "album_count": {
+                            "default": 0,
+                            "description": "Published albums with at least one published, non-deleted song in this genre. Matches the `genre` filter on /v1/albums.",
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [
@@ -9990,7 +11169,8 @@
                           "title",
                           "color",
                           "image_url",
-                          "song_count"
+                          "song_count",
+                          "album_count"
                         ],
                         "additionalProperties": false
                       }
@@ -10107,6 +11287,12 @@
                           "type": "integer",
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
+                        },
+                        "album_count": {
+                          "default": 0,
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
                         }
                       },
                       "required": [
@@ -10116,7 +11302,8 @@
                         "description",
                         "color",
                         "image_url",
-                        "song_count"
+                        "song_count",
+                        "album_count"
                       ],
                       "additionalProperties": false
                     }
@@ -10317,6 +11504,16 @@
                               }
                             ]
                           },
+                          "has_spotify": {
+                            "default": false,
+                            "description": "True when the song stores a Spotify track id or URI.",
+                            "type": "boolean"
+                          },
+                          "has_apple_music": {
+                            "default": false,
+                            "description": "True when the song stores an Apple Music track id.",
+                            "type": "boolean"
+                          },
                           "artists": {
                             "type": "array",
                             "items": {
@@ -10329,11 +11526,20 @@
                                 },
                                 "name": {
                                   "type": "string"
+                                },
+                                "username": {
+                                  "default": null,
+                                  "description": "The claimed account handle, if any.",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
                                 }
                               },
                               "required": [
                                 "id",
-                                "name"
+                                "name",
+                                "username"
                               ],
                               "additionalProperties": false
                             },
@@ -10352,6 +11558,8 @@
                           "youtube_video_url",
                           "youtube_views",
                           "youtube_views_per_day",
+                          "has_spotify",
+                          "has_apple_music",
                           "artists"
                         ],
                         "additionalProperties": false
@@ -10511,6 +11719,14 @@
                               "null"
                             ]
                           },
+                          "username": {
+                            "default": null,
+                            "description": "Claimed account username for artist nodes, or null.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "image": {
                             "anyOf": [
                               {
@@ -10542,6 +11758,7 @@
                           "entityId",
                           "label",
                           "slug",
+                          "username",
                           "image",
                           "degree",
                           "hiddenLinks"
@@ -11096,6 +12313,16 @@
                               }
                             ]
                           },
+                          "has_spotify": {
+                            "default": false,
+                            "description": "True when the song stores a Spotify track id or URI.",
+                            "type": "boolean"
+                          },
+                          "has_apple_music": {
+                            "default": false,
+                            "description": "True when the song stores an Apple Music track id.",
+                            "type": "boolean"
+                          },
                           "artists": {
                             "type": "array",
                             "items": {
@@ -11108,11 +12335,20 @@
                                 },
                                 "name": {
                                   "type": "string"
+                                },
+                                "username": {
+                                  "default": null,
+                                  "description": "The claimed account handle, if any.",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
                                 }
                               },
                               "required": [
                                 "id",
-                                "name"
+                                "name",
+                                "username"
                               ],
                               "additionalProperties": false
                             },
@@ -11131,6 +12367,8 @@
                           "youtube_video_url",
                           "youtube_views",
                           "youtube_views_per_day",
+                          "has_spotify",
+                          "has_apple_music",
                           "artists"
                         ],
                         "additionalProperties": false
@@ -11249,6 +12487,14 @@
                               "null"
                             ]
                           },
+                          "username": {
+                            "default": null,
+                            "description": "The claimed account handle, if any.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "song_count": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -11260,6 +12506,7 @@
                           "name",
                           "prefix_title",
                           "avatar_url",
+                          "username",
                           "song_count"
                         ],
                         "additionalProperties": false
@@ -11490,6 +12737,16 @@
                               }
                             ]
                           },
+                          "has_spotify": {
+                            "default": false,
+                            "description": "True when the song stores a Spotify track id or URI.",
+                            "type": "boolean"
+                          },
+                          "has_apple_music": {
+                            "default": false,
+                            "description": "True when the song stores an Apple Music track id.",
+                            "type": "boolean"
+                          },
                           "artists": {
                             "type": "array",
                             "items": {
@@ -11550,6 +12807,8 @@
                           "youtube_likes",
                           "duration_seconds",
                           "spotify_popularity",
+                          "has_spotify",
+                          "has_apple_music",
                           "artists",
                           "rank_movement"
                         ],
@@ -11662,7 +12921,7 @@
           "Songs"
         ],
         "summary": "List top songs by daily views",
-        "description": "Recent published songs ranked by a blended YouTube daily-view-rate and Spotify popularity score. Backs the homepage Top 10 rail. Only songs with artwork, a YouTube id and a known view rate are eligible.",
+        "description": "Recent published songs ranked by a blended YouTube daily-view-rate and Spotify popularity score. Legacy ranking kept for existing API consumers; the homepage Top 10 rail and the Top Songs page read `GET /v1/top/songs` instead. Only songs with artwork, a YouTube id and a known view rate are eligible.",
         "parameters": [
           {
             "name": "limit",
@@ -11779,6 +13038,16 @@
                               }
                             ]
                           },
+                          "has_spotify": {
+                            "default": false,
+                            "description": "True when the song stores a Spotify track id or URI.",
+                            "type": "boolean"
+                          },
+                          "has_apple_music": {
+                            "default": false,
+                            "description": "True when the song stores an Apple Music track id.",
+                            "type": "boolean"
+                          },
                           "artists": {
                             "type": "array",
                             "items": {
@@ -11791,11 +13060,20 @@
                                 },
                                 "name": {
                                   "type": "string"
+                                },
+                                "username": {
+                                  "default": null,
+                                  "description": "The claimed account handle, if any.",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
                                 }
                               },
                               "required": [
                                 "id",
-                                "name"
+                                "name",
+                                "username"
                               ],
                               "additionalProperties": false
                             },
@@ -11814,6 +13092,8 @@
                           "youtube_video_url",
                           "youtube_views",
                           "youtube_views_per_day",
+                          "has_spotify",
+                          "has_apple_music",
                           "artists"
                         ],
                         "additionalProperties": false
@@ -12427,6 +13707,16 @@
                                     }
                                   ]
                                 },
+                                "has_spotify": {
+                                  "default": false,
+                                  "description": "True when the song stores a Spotify track id or URI.",
+                                  "type": "boolean"
+                                },
+                                "has_apple_music": {
+                                  "default": false,
+                                  "description": "True when the song stores an Apple Music track id.",
+                                  "type": "boolean"
+                                },
                                 "artists": {
                                   "type": "array",
                                   "items": {
@@ -12487,6 +13777,8 @@
                                 "youtube_likes",
                                 "duration_seconds",
                                 "spotify_popularity",
+                                "has_spotify",
+                                "has_apple_music",
                                 "artists",
                                 "rank_movement"
                               ],
@@ -13140,6 +14432,16 @@
                                       }
                                     ]
                                   },
+                                  "has_spotify": {
+                                    "default": false,
+                                    "description": "True when the song stores a Spotify track id or URI.",
+                                    "type": "boolean"
+                                  },
+                                  "has_apple_music": {
+                                    "default": false,
+                                    "description": "True when the song stores an Apple Music track id.",
+                                    "type": "boolean"
+                                  },
                                   "artists": {
                                     "type": "array",
                                     "items": {
@@ -13152,11 +14454,20 @@
                                         },
                                         "name": {
                                           "type": "string"
+                                        },
+                                        "username": {
+                                          "default": null,
+                                          "description": "The claimed account handle, if any.",
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
                                         }
                                       },
                                       "required": [
                                         "id",
-                                        "name"
+                                        "name",
+                                        "username"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -13175,6 +14486,8 @@
                                   "youtube_video_url",
                                   "youtube_views",
                                   "youtube_views_per_day",
+                                  "has_spotify",
+                                  "has_apple_music",
                                   "artists"
                                 ],
                                 "additionalProperties": false
@@ -13377,6 +14690,16 @@
                               }
                             ]
                           },
+                          "has_spotify": {
+                            "default": false,
+                            "description": "True when the song stores a Spotify track id or URI.",
+                            "type": "boolean"
+                          },
+                          "has_apple_music": {
+                            "default": false,
+                            "description": "True when the song stores an Apple Music track id.",
+                            "type": "boolean"
+                          },
                           "artists": {
                             "type": "array",
                             "items": {
@@ -13389,11 +14712,20 @@
                                 },
                                 "name": {
                                   "type": "string"
+                                },
+                                "username": {
+                                  "default": null,
+                                  "description": "The claimed account handle, if any.",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
                                 }
                               },
                               "required": [
                                 "id",
-                                "name"
+                                "name",
+                                "username"
                               ],
                               "additionalProperties": false
                             },
@@ -13412,6 +14744,8 @@
                           "youtube_video_url",
                           "youtube_views",
                           "youtube_views_per_day",
+                          "has_spotify",
+                          "has_apple_music",
                           "artists"
                         ],
                         "additionalProperties": false
@@ -13597,12 +14931,20 @@
                                       "string",
                                       "null"
                                     ]
+                                  },
+                                  "username": {
+                                    "default": null,
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
                                   }
                                 },
                                 "required": [
                                   "id",
                                   "name",
-                                  "prefix_title"
+                                  "prefix_title",
+                                  "username"
                                 ],
                                 "additionalProperties": false
                               }
@@ -14054,6 +15396,16 @@
                               }
                             ]
                           },
+                          "has_spotify": {
+                            "default": false,
+                            "description": "True when the song stores a Spotify track id or URI.",
+                            "type": "boolean"
+                          },
+                          "has_apple_music": {
+                            "default": false,
+                            "description": "True when the song stores an Apple Music track id.",
+                            "type": "boolean"
+                          },
                           "artists": {
                             "type": "array",
                             "items": {
@@ -14066,11 +15418,20 @@
                                 },
                                 "name": {
                                   "type": "string"
+                                },
+                                "username": {
+                                  "default": null,
+                                  "description": "The claimed account handle, if any.",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
                                 }
                               },
                               "required": [
                                 "id",
-                                "name"
+                                "name",
+                                "username"
                               ],
                               "additionalProperties": false
                             },
@@ -14089,6 +15450,8 @@
                           "youtube_video_url",
                           "youtube_views",
                           "youtube_views_per_day",
+                          "has_spotify",
+                          "has_apple_music",
                           "artists"
                         ],
                         "additionalProperties": false
@@ -15335,7 +16698,7 @@
           "Backstage"
         ],
         "summary": "List trashed songs (backstage)",
-        "description": "Authenticated, super-only. One page of soft-deleted songs, newest deletion first, with the deleting admin, the deletion timestamp and the primary credited artists. Requires a short-lived token minted by diskograf.com. Never cached.",
+        "description": "Authenticated, admin or super. One page of soft-deleted songs, newest deletion first, with the deleting admin, the deletion timestamp and the primary credited artists. Requires a short-lived token minted by diskograf.com. Never cached.",
         "security": [
           {
             "backstageBearerAuth": []
@@ -15486,11 +16849,19 @@
                                     },
                                     "name": {
                                       "type": "string"
+                                    },
+                                    "username": {
+                                      "default": null,
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
                                     }
                                   },
                                   "required": [
                                     "id",
-                                    "name"
+                                    "name",
+                                    "username"
                                   ],
                                   "additionalProperties": false
                                 }
@@ -15567,8 +16938,125 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
-          "403": {
-            "description": "The token does not belong to a super user."
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteV1AdminSongsTrash",
+        "tags": [
+          "Backstage"
+        ],
+        "summary": "Empty the song trash (backstage)",
+        "description": "Authenticated, admin or super, write-scoped. Requires a `write`-scope backstage token minted for an admin and an `Idempotency-Key` header. Irreversible — permanently deletes every trashed song. Rows blocked by a related record are skipped and reported.",
+        "security": [
+          {
+            "backstageBearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The deleted ids and the rows skipped with a reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "target": {
+                          "type": "string",
+                          "enum": [
+                            "song",
+                            "album",
+                            "artist",
+                            "curated_list"
+                          ]
+                        },
+                        "deleted_ids": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "skipped": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "reason": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "reason"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "affected_label_ids": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "cleanup_artist_ids": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        }
+                      },
+                      "required": [
+                        "target",
+                        "deleted_ids",
+                        "skipped",
+                        "affected_label_ids",
+                        "cleanup_artist_ids"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "description": "A request with this Idempotency-Key is already in progress."
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -15583,7 +17071,7 @@
           "Backstage"
         ],
         "summary": "List trashed albums (backstage)",
-        "description": "Authenticated, super-only. One page of soft-deleted albums, newest deletion first, with the deleting admin, the deletion timestamp and the retained song count. Requires a short-lived token minted by diskograf.com. Never cached.",
+        "description": "Authenticated, admin or super. One page of soft-deleted albums, newest deletion first, with the deleting admin, the deletion timestamp and the retained song count. Requires a short-lived token minted by diskograf.com. Never cached.",
         "security": [
           {
             "backstageBearerAuth": []
@@ -15742,8 +17230,125 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
-          "403": {
-            "description": "The token does not belong to a super user."
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteV1AdminAlbumsTrash",
+        "tags": [
+          "Backstage"
+        ],
+        "summary": "Empty the album trash (backstage)",
+        "description": "Authenticated, admin or super, write-scoped. Requires a `write`-scope backstage token minted for an admin and an `Idempotency-Key` header. Irreversible — permanently deletes every trashed album. Rows blocked by a related record are skipped and reported.",
+        "security": [
+          {
+            "backstageBearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The deleted ids and the rows skipped with a reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "target": {
+                          "type": "string",
+                          "enum": [
+                            "song",
+                            "album",
+                            "artist",
+                            "curated_list"
+                          ]
+                        },
+                        "deleted_ids": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "skipped": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "reason": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "reason"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "affected_label_ids": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "cleanup_artist_ids": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        }
+                      },
+                      "required": [
+                        "target",
+                        "deleted_ids",
+                        "skipped",
+                        "affected_label_ids",
+                        "cleanup_artist_ids"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "description": "A request with this Idempotency-Key is already in progress."
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -15758,7 +17363,7 @@
           "Backstage"
         ],
         "summary": "List trashed labels (backstage)",
-        "description": "Authenticated, super-only. One page of soft-deleted labels, newest deletion first, with the deleting admin, the deletion timestamp and the retained song-link count. Requires a short-lived token minted by diskograf.com. Never cached.",
+        "description": "Authenticated, admin or super. One page of soft-deleted labels, newest deletion first, with the deleting admin, the deletion timestamp and the retained song-link count. Requires a short-lived token minted by diskograf.com. Never cached.",
         "security": [
           {
             "backstageBearerAuth": []
@@ -15924,9 +17529,6 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
-          "403": {
-            "description": "The token does not belong to a super user."
-          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           }
@@ -15940,7 +17542,7 @@
           "Backstage"
         ],
         "summary": "List trashed curated lists (backstage)",
-        "description": "Authenticated, super-only. One page of soft-deleted curated lists, newest deletion first, with the deleting admin, the deletion timestamp and the retained song count. Requires a short-lived token minted by diskograf.com. Never cached.",
+        "description": "Authenticated, admin or super. One page of soft-deleted curated lists, newest deletion first, with the deleting admin, the deletion timestamp and the retained song count. Requires a short-lived token minted by diskograf.com. Never cached.",
         "security": [
           {
             "backstageBearerAuth": []
@@ -16092,8 +17694,420 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
-          "403": {
-            "description": "The token does not belong to a super user."
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteV1AdminCuratedListsTrash",
+        "tags": [
+          "Backstage"
+        ],
+        "summary": "Empty the curated list trash (backstage)",
+        "description": "Authenticated, admin or super, write-scoped. Requires a `write`-scope backstage token minted for an admin and an `Idempotency-Key` header. Irreversible — permanently deletes every trashed curated list. Rows blocked by a related record are skipped and reported.",
+        "security": [
+          {
+            "backstageBearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The deleted ids and the rows skipped with a reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "target": {
+                          "type": "string",
+                          "enum": [
+                            "song",
+                            "album",
+                            "artist",
+                            "curated_list"
+                          ]
+                        },
+                        "deleted_ids": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "skipped": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "reason": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "reason"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "affected_label_ids": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "cleanup_artist_ids": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        }
+                      },
+                      "required": [
+                        "target",
+                        "deleted_ids",
+                        "skipped",
+                        "affected_label_ids",
+                        "cleanup_artist_ids"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "description": "A request with this Idempotency-Key is already in progress."
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/v1/admin/artists/trash": {
+      "get": {
+        "operationId": "getV1AdminArtistsTrash",
+        "tags": [
+          "Backstage"
+        ],
+        "summary": "List trashed artists (backstage)",
+        "description": "Authenticated, admin or super. One page of soft-deleted artists, newest deletion first, with the deleting admin, the deletion timestamp and the retained song-credit count. Requires a short-lived token minted by diskograf.com. Never cached.",
+        "security": [
+          {
+            "backstageBearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "keyword",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Search across the artist name and aliases."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            },
+            "description": "Page size."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "Zero-based row offset."
+          },
+          {
+            "name": "order_direction",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "desc"
+            },
+            "description": "Sort direction over `deleted_at`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of trashed rows plus the total matching the keyword.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "avatar_url": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "created_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "deleted_at": {
+                            "type": "string"
+                          },
+                          "deleted_by_username": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "song_count": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "avatar_url",
+                          "created_at",
+                          "deleted_at",
+                          "deleted_by_username",
+                          "song_count"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Total rows matching the query, ignoring page size and position."
+                        },
+                        "limit": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Page size actually applied. Bounded by apiConfig.maxLimit (80)."
+                        },
+                        "offset": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Zero-based row offset of this page. Legacy field when a cursor is used."
+                        },
+                        "next_cursor": {
+                          "description": "Opaque cursor for the next page. Null means there is no next page.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "total",
+                        "limit",
+                        "offset"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteV1AdminArtistsTrash",
+        "tags": [
+          "Backstage"
+        ],
+        "summary": "Empty the artist trash (backstage)",
+        "description": "Authenticated, admin or super, write-scoped. Requires a `write`-scope backstage token minted for an admin and an `Idempotency-Key` header. Irreversible — permanently deletes every trashed artist. Rows blocked by a related record are skipped and reported.",
+        "security": [
+          {
+            "backstageBearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The deleted ids and the rows skipped with a reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "target": {
+                          "type": "string",
+                          "enum": [
+                            "song",
+                            "album",
+                            "artist",
+                            "curated_list"
+                          ]
+                        },
+                        "deleted_ids": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "skipped": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "reason": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "reason"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "affected_label_ids": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "cleanup_artist_ids": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        }
+                      },
+                      "required": [
+                        "target",
+                        "deleted_ids",
+                        "skipped",
+                        "affected_label_ids",
+                        "cleanup_artist_ids"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "description": "A request with this Idempotency-Key is already in progress."
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -16359,7 +18373,8 @@
                             "enum": [
                               "album",
                               "ep",
-                              "single"
+                              "single",
+                              "compilation"
                             ]
                           },
                           "artwork_url": {
@@ -16736,6 +18751,12 @@
                           "title": {
                             "type": "string"
                           },
+                          "artwork_url": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "list_type": {
                             "type": "string",
                             "enum": [
@@ -16763,6 +18784,7 @@
                         "required": [
                           "id",
                           "title",
+                          "artwork_url",
                           "list_type",
                           "status",
                           "song_count",
@@ -16864,6 +18886,18 @@
             "description": "Restrict to unpublished or published songs. Omit for both."
           },
           {
+            "name": "is_private",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "description": "Restrict to private (`true`) or non-private (`false`) rows. Private rows are hidden from every public surface. Omit for both."
+          },
+          {
             "name": "gender",
             "in": "query",
             "schema": {
@@ -16900,11 +18934,13 @@
               "enum": [
                 "without_artwork",
                 "without_label",
+                "without_genre",
                 "without_streaming_links",
-                "youtube_topic"
+                "youtube_topic",
+                "lost"
               ]
             },
-            "description": "Quality filter. Repeat the parameter for several: without_artwork, without_label, without_streaming_links, youtube_topic."
+            "description": "Quality filter. Repeat the parameter for several: without_artwork, without_label, without_genre, without_streaming_links, youtube_topic, lost. `lost` matches songs marked lost (no streaming link plays)."
           },
           {
             "name": "video_class",
@@ -16978,6 +19014,24 @@
             "description": "Inclusive release-date upper bound (yyyy-MM-dd)."
           },
           {
+            "name": "artist_id",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "Only songs crediting this artist in any role."
+          },
+          {
+            "name": "label_id",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "Only songs linked to this label."
+          },
+          {
             "name": "cursor",
             "in": "query",
             "schema": {
@@ -17039,6 +19093,10 @@
                               "string",
                               "null"
                             ]
+                          },
+                          "is_private": {
+                            "default": false,
+                            "type": "boolean"
                           },
                           "data": {
                             "anyOf": [
@@ -17107,6 +19165,9 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "lost": {
+                                    "type": "boolean"
                                   }
                                 },
                                 "required": [
@@ -17117,7 +19178,8 @@
                                   "artworkCustom",
                                   "spotify",
                                   "applemusic",
-                                  "videoClass"
+                                  "videoClass",
+                                  "lost"
                                 ],
                                 "additionalProperties": false
                               },
@@ -17235,11 +19297,19 @@
                                     },
                                     "name": {
                                       "type": "string"
+                                    },
+                                    "username": {
+                                      "default": null,
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
                                     }
                                   },
                                   "required": [
                                     "id",
-                                    "name"
+                                    "name",
+                                    "username"
                                   ],
                                   "additionalProperties": false
                                 }
@@ -17327,6 +19397,7 @@
                           "released_at",
                           "created_at",
                           "published_at",
+                          "is_private",
                           "data",
                           "versions",
                           "has_lyrics",
@@ -17454,6 +19525,10 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "is_private": {
+                          "default": false,
+                          "type": "boolean"
                         },
                         "data": {
                           "anyOf": [
@@ -17709,6 +19784,7 @@
                         "title",
                         "released_at",
                         "published_at",
+                        "is_private",
                         "data",
                         "youtube_data",
                         "artists",
@@ -18141,7 +20217,7 @@
           "Backstage"
         ],
         "summary": "Restore a soft-deleted song (backstage)",
-        "description": "Authenticated, super-only, write-scoped. Requires a `write`-scope backstage token minted for a super user and an `Idempotency-Key` header.",
+        "description": "Authenticated, admin or super, write-scoped. Requires a `write`-scope backstage token minted for an admin and an `Idempotency-Key` header.",
         "security": [
           {
             "backstageBearerAuth": []
@@ -18236,9 +20312,6 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "description": "The token does not belong to a super user."
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -18874,7 +20947,7 @@
           "Backstage"
         ],
         "summary": "Permanently delete a trashed song (backstage)",
-        "description": "Authenticated, super-only, write-scoped. Requires a `write`-scope backstage token minted for a super user and an `Idempotency-Key` header. Irreversible — only allowed on an already soft-deleted song.",
+        "description": "Authenticated, admin or super, write-scoped. Requires a `write`-scope backstage token minted for an admin and an `Idempotency-Key` header. Irreversible — only allowed on an already soft-deleted song.",
         "security": [
           {
             "backstageBearerAuth": []
@@ -18934,9 +21007,6 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "description": "The token does not belong to a super user."
           },
           "409": {
             "description": "A request with this Idempotency-Key is already in progress."
@@ -19084,8 +21154,8 @@
         "tags": [
           "Backstage"
         ],
-        "summary": "Set one genre on several songs at once (backstage)",
-        "description": "Authenticated, admin-only, write-scoped. Up to 200 ids. Replaces each song's genre list with the single given genre. Requires a `write`-scope backstage token and an `Idempotency-Key` header.",
+        "summary": "Set, add or remove one genre on several songs at once (backstage)",
+        "description": "Authenticated, admin-only, write-scoped. Up to 200 ids. `mode` `set` (default) replaces each song's genre list with the given genre; `add` appends it; `remove` deletes it and may leave a song with no genres. Add and remove skip songs they would not change. Requires a `write`-scope backstage token and an `Idempotency-Key` header.",
         "security": [
           {
             "backstageBearerAuth": []
@@ -19122,6 +21192,15 @@
                     "type": "integer",
                     "exclusiveMinimum": 0,
                     "maximum": 9007199254740991
+                  },
+                  "mode": {
+                    "default": "set",
+                    "type": "string",
+                    "enum": [
+                      "set",
+                      "add",
+                      "remove"
+                    ]
                   }
                 },
                 "required": [
@@ -20084,6 +22163,14 @@
             "description": "Fuzzy search over the actor's name or username. Omit for every actor."
           },
           {
+            "name": "agent",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Exact AI model id, such as `claude-opus-5-5`, or `human` for edits made by a person. Registrations are left out while set. Omit for every actor."
+          },
+          {
             "name": "p",
             "in": "query",
             "schema": {
@@ -20177,6 +22264,30 @@
                                   }
                                 ]
                               },
+                              "label_id": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "genre_id": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "registered_user_id": {
                                 "anyOf": [
                                   {
@@ -20193,6 +22304,12 @@
                                 "type": "integer",
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
+                              },
+                              "agent": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               },
                               "actor_name": {
                                 "type": [
@@ -20233,7 +22350,26 @@
                                   "null"
                                 ]
                               },
+                              "artist_username": {
+                                "default": null,
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "curated_list_title": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "label_name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "genre_title": {
                                 "type": [
                                   "string",
                                   "null"
@@ -20250,8 +22386,11 @@
                               "album_id",
                               "artist_id",
                               "curated_list_id",
+                              "label_id",
+                              "genre_id",
                               "registered_user_id",
                               "actor_id",
+                              "agent",
                               "actor_name",
                               "actor_username",
                               "actor_avatar_url",
@@ -20259,7 +22398,10 @@
                               "song_title",
                               "album_title",
                               "artist_name",
-                              "curated_list_title"
+                              "artist_username",
+                              "curated_list_title",
+                              "label_name",
+                              "genre_title"
                             ],
                             "additionalProperties": false
                           }
@@ -20268,11 +22410,18 @@
                           "type": "integer",
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
+                        },
+                        "agents": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
                         }
                       },
                       "required": [
                         "items",
-                        "total"
+                        "total",
+                        "agents"
                       ],
                       "additionalProperties": false
                     }
@@ -21326,6 +23475,7 @@
               "enum": [
                 "name",
                 "total_songs",
+                "album_count",
                 "role_assignments",
                 "total_unpublished",
                 "newest",
@@ -21438,6 +23588,11 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "album_count": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
                           },
                           "role_songs": {
                             "anyOf": [
@@ -21602,6 +23757,7 @@
                           "is_group",
                           "gender",
                           "total_songs",
+                          "album_count",
                           "role_songs",
                           "has_credits",
                           "role_assignments",
@@ -21747,6 +23903,13 @@
                                     "name": {
                                       "type": "string"
                                     },
+                                    "username": {
+                                      "default": null,
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
                                     "created_at": {
                                       "type": "string"
                                     },
@@ -21769,6 +23932,7 @@
                                   "required": [
                                     "id",
                                     "name",
+                                    "username",
                                     "created_at",
                                     "hidden_credits",
                                     "stale_roles",
@@ -21821,6 +23985,13 @@
                                       "name": {
                                         "type": "string"
                                       },
+                                      "username": {
+                                        "default": null,
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
                                       "role_ids": {
                                         "type": "array",
                                         "items": {
@@ -21833,6 +24004,7 @@
                                     "required": [
                                       "id",
                                       "name",
+                                      "username",
                                       "role_ids"
                                     ],
                                     "additionalProperties": false
@@ -23401,6 +25573,185 @@
         }
       }
     },
+    "/v1/admin/artists/{artistId}/trash": {
+      "patch": {
+        "operationId": "patchV1AdminArtistsByArtistIdTrash",
+        "tags": [
+          "Backstage"
+        ],
+        "summary": "Trash an artist (backstage)",
+        "description": "Authenticated, admin, write-scoped. Soft-deletes the artist; song credits are kept. Refuses an artist credited on published songs. Requires a `write`-scope backstage token and an `Idempotency-Key` header.",
+        "security": [
+          {
+            "backstageBearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "artistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The trashed artist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "deleted_at": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "deleted_at"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "A request with this Idempotency-Key is already in progress."
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/v1/admin/artists/{artistId}/restore": {
+      "patch": {
+        "operationId": "patchV1AdminArtistsByArtistIdRestore",
+        "tags": [
+          "Backstage"
+        ],
+        "summary": "Restore a trashed artist (backstage)",
+        "description": "Authenticated, admin or super, write-scoped. Requires a `write`-scope backstage token minted for an admin and an `Idempotency-Key` header.",
+        "security": [
+          {
+            "backstageBearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "artistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The restored artist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "deleted_at": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "deleted_at"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "A request with this Idempotency-Key is already in progress."
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
     "/v1/admin/labels": {
       "get": {
         "operationId": "getV1AdminLabels",
@@ -24053,7 +26404,7 @@
           "Backstage"
         ],
         "summary": "Permanently delete a trashed label (backstage)",
-        "description": "Authenticated, super-only, write-scoped. Requires a `write`-scope backstage token minted for a super user and an `Idempotency-Key` header. Irreversible — only allowed on an already trashed label.",
+        "description": "Authenticated, admin or super, write-scoped. Requires a `write`-scope backstage token minted for an admin and an `Idempotency-Key` header. Irreversible — only allowed on an already trashed label.",
         "security": [
           {
             "backstageBearerAuth": []
@@ -24242,7 +26593,7 @@
           "Backstage"
         ],
         "summary": "Restore a trashed label (backstage)",
-        "description": "Authenticated, super-only, write-scoped. Requires a `write`-scope backstage token minted for a super user and an `Idempotency-Key` header.",
+        "description": "Authenticated, admin or super, write-scoped. Requires a `write`-scope backstage token minted for an admin and an `Idempotency-Key` header.",
         "security": [
           {
             "backstageBearerAuth": []
@@ -24313,9 +26664,6 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "description": "The token does not belong to a super user."
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -24823,6 +27171,27 @@
                           "title": {
                             "type": "string"
                           },
+                          "title_ms": {
+                            "default": null,
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "short_title": {
+                            "default": null,
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "short_title_ms": {
+                            "default": null,
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "slug": {
                             "type": [
                               "string",
@@ -24866,6 +27235,9 @@
                         "required": [
                           "id",
                           "title",
+                          "title_ms",
+                          "short_title",
+                          "short_title_ms",
                           "slug",
                           "description",
                           "order",
@@ -24972,6 +27344,39 @@
                     "minLength": 1,
                     "maxLength": 100
                   },
+                  "title_ms": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "short_title": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 50
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "short_title_ms": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 50
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "description": {
                     "anyOf": [
                       {
@@ -25034,6 +27439,27 @@
                         "title": {
                           "type": "string"
                         },
+                        "title_ms": {
+                          "default": null,
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "short_title": {
+                          "default": null,
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "short_title_ms": {
+                          "default": null,
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "slug": {
                           "type": [
                             "string",
@@ -25074,6 +27500,9 @@
                       "required": [
                         "id",
                         "title",
+                        "title_ms",
+                        "short_title",
+                        "short_title_ms",
                         "slug",
                         "description",
                         "order",
@@ -25157,6 +27586,39 @@
                     "minLength": 1,
                     "maxLength": 100
                   },
+                  "title_ms": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "short_title": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 50
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "short_title_ms": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 50
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "description": {
                     "anyOf": [
                       {
@@ -25219,6 +27681,27 @@
                         "title": {
                           "type": "string"
                         },
+                        "title_ms": {
+                          "default": null,
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "short_title": {
+                          "default": null,
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "short_title_ms": {
+                          "default": null,
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "slug": {
                           "type": [
                             "string",
@@ -25259,6 +27742,9 @@
                       "required": [
                         "id",
                         "title",
+                        "title_ms",
+                        "short_title",
+                        "short_title_ms",
                         "slug",
                         "description",
                         "order",
@@ -25527,6 +28013,12 @@
                               "null"
                             ]
                           },
+                          "submit_banned_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "created_at": {
                             "type": [
                               "string",
@@ -25534,6 +28026,18 @@
                             ]
                           },
                           "last_seen_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "signup_ip_country": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "profile_country": {
                             "type": [
                               "string",
                               "null"
@@ -25594,8 +28098,11 @@
                           "ban_reason",
                           "is_flagged",
                           "flag_reason",
+                          "submit_banned_at",
                           "created_at",
                           "last_seen_at",
+                          "signup_ip_country",
+                          "profile_country",
                           "claimed_artist"
                         ],
                         "additionalProperties": false
@@ -25773,6 +28280,111 @@
         }
       }
     },
+    "/v1/admin/users/{id}/submit-ban": {
+      "patch": {
+        "operationId": "patchV1AdminUsersByIdSubmitBan",
+        "tags": [
+          "Backstage"
+        ],
+        "summary": "Ban or allow a user to submit to the catalogue (backstage)",
+        "description": "Authenticated, admin-only, write-scoped. Requires a `write`-scope backstage token and an `Idempotency-Key` header. A submission ban blocks catalogue writes only; the user can still sign in.",
+        "security": [
+          {
+            "backstageBearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "banned": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "banned"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The user's updated submission ban status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "submit_banned_at": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "submit_banned_at"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "A request with this Idempotency-Key is already in progress."
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
     "/v1/admin/users/{id}/ban": {
       "patch": {
         "operationId": "patchV1AdminUsersByIdBan",
@@ -25780,7 +28392,7 @@
           "Backstage"
         ],
         "summary": "Ban or unban a user (backstage)",
-        "description": "Authenticated, super-only, write-scoped. Requires a `write`-scope backstage token minted for a super user and an `Idempotency-Key` header. Banning force-logs-out the account by deleting its sessions.",
+        "description": "Authenticated, admin-only, write-scoped. Requires a `write`-scope backstage token and an `Idempotency-Key` header. Plain admins can ban regular users only; banning an admin or super needs a super user. Banning force-logs-out the account by deleting its sessions.",
         "security": [
           {
             "backstageBearerAuth": []
@@ -25874,9 +28486,6 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "description": "The token does not belong to a super user."
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -26050,6 +28659,32 @@
             "description": "Exclude albums with any selected genre slug on published, non-deleted member songs. Repeat for several. Exclusions override inclusions."
           },
           {
+            "name": "album_type",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "album",
+                "ep",
+                "single",
+                "compilation"
+              ]
+            },
+            "description": "Restrict to one release type."
+          },
+          {
+            "name": "is_private",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "description": "Restrict to private (`true`) or non-private (`false`) rows. Private rows are hidden from every public surface. Omit for both."
+          },
+          {
             "name": "limit",
             "in": "query",
             "schema": {
@@ -26121,7 +28756,8 @@
                             "enum": [
                               "album",
                               "ep",
-                              "single"
+                              "single",
+                              "compilation"
                             ]
                           },
                           "artwork_url": {
@@ -26136,6 +28772,10 @@
                               "draft",
                               "published"
                             ]
+                          },
+                          "is_private": {
+                            "default": false,
+                            "type": "boolean"
                           },
                           "released_at": {
                             "type": [
@@ -26243,6 +28883,7 @@
                           "album_type",
                           "artwork_url",
                           "status",
+                          "is_private",
                           "released_at",
                           "created_at",
                           "updated_at",
@@ -26352,7 +28993,8 @@
                     "enum": [
                       "album",
                       "ep",
-                      "single"
+                      "single",
+                      "compilation"
                     ]
                   },
                   "released_at": {
@@ -26468,7 +29110,8 @@
                           "enum": [
                             "album",
                             "ep",
-                            "single"
+                            "single",
+                            "compilation"
                           ]
                         },
                         "status": {
@@ -26477,6 +29120,10 @@
                             "draft",
                             "published"
                           ]
+                        },
+                        "is_private": {
+                          "default": false,
+                          "type": "boolean"
                         },
                         "artwork_song_id": {
                           "anyOf": [
@@ -26490,11 +29137,52 @@
                             }
                           ]
                         },
+                        "artwork_key": {
+                          "default": null,
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "released_at": {
                           "type": [
                             "string",
                             "null"
                           ]
+                        },
+                        "links": {
+                          "default": {
+                            "youtube": null,
+                            "spotify": null,
+                            "applemusic": null
+                          },
+                          "type": "object",
+                          "properties": {
+                            "youtube": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "spotify": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "applemusic": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "youtube",
+                            "spotify",
+                            "applemusic"
+                          ],
+                          "additionalProperties": false
                         },
                         "artists": {
                           "type": "array",
@@ -26527,6 +29215,13 @@
                                   "null"
                                 ]
                               },
+                              "username": {
+                                "default": null,
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "position": {
                                 "type": "integer",
                                 "minimum": -9007199254740991,
@@ -26539,6 +29234,7 @@
                               "prefix_title",
                               "is_group",
                               "avatar_url",
+                              "username",
                               "position"
                             ],
                             "additionalProperties": false
@@ -26648,8 +29344,11 @@
                         "title",
                         "album_type",
                         "status",
+                        "is_private",
                         "artwork_song_id",
+                        "artwork_key",
                         "released_at",
+                        "links",
                         "artists",
                         "labels",
                         "songs"
@@ -26726,7 +29425,8 @@
                     "enum": [
                       "album",
                       "ep",
-                      "single"
+                      "single",
+                      "compilation"
                     ]
                   },
                   "released_at": {
@@ -26734,6 +29434,44 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "links": {
+                    "type": "object",
+                    "properties": {
+                      "youtube": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 500
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "spotify": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 500
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "applemusic": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 500
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
                   }
                 },
                 "required": [
@@ -26838,7 +29576,8 @@
                     "enum": [
                       "album",
                       "ep",
-                      "single"
+                      "single",
+                      "compilation"
                     ]
                   },
                   "released_at": {
@@ -27604,7 +30343,7 @@
           "Backstage"
         ],
         "summary": "Restore a soft-deleted album (backstage)",
-        "description": "Authenticated, super-only, write-scoped. Requires a `write`-scope backstage token minted for a super user and an `Idempotency-Key` header.",
+        "description": "Authenticated, admin or super, write-scoped. Requires a `write`-scope backstage token minted for an admin and an `Idempotency-Key` header.",
         "security": [
           {
             "backstageBearerAuth": []
@@ -27678,9 +30417,6 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
-          "403": {
-            "description": "The token does not belong to a super user."
-          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -27700,7 +30436,7 @@
           "Backstage"
         ],
         "summary": "Permanently delete a trashed album (backstage)",
-        "description": "Authenticated, super-only, write-scoped. Requires a `write`-scope backstage token minted for a super user and an `Idempotency-Key` header. Irreversible — only allowed on an already soft-deleted album.",
+        "description": "Authenticated, admin or super, write-scoped. Requires a `write`-scope backstage token minted for an admin and an `Idempotency-Key` header. Irreversible — only allowed on an already soft-deleted album.",
         "security": [
           {
             "backstageBearerAuth": []
@@ -27770,9 +30506,6 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
-          "403": {
-            "description": "The token does not belong to a super user."
-          },
           "409": {
             "description": "A request with this Idempotency-Key is already in progress."
           },
@@ -27803,6 +30536,18 @@
               "type": "string"
             },
             "description": "Fuzzy search across the list title."
+          },
+          {
+            "name": "is_private",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "description": "Restrict to private (`true`) or non-private (`false`) rows. Private rows are hidden from every public surface. Omit for both."
           },
           {
             "name": "limit",
@@ -27902,6 +30647,10 @@
                               "archived"
                             ]
                           },
+                          "is_private": {
+                            "default": false,
+                            "type": "boolean"
+                          },
                           "position": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -27951,6 +30700,7 @@
                           "artwork_url",
                           "list_type",
                           "status",
+                          "is_private",
                           "position",
                           "created_at",
                           "updated_at",
@@ -28223,6 +30973,13 @@
                             }
                           ]
                         },
+                        "artwork_key": {
+                          "default": null,
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "artwork_album_id": {
                           "anyOf": [
                             {
@@ -28256,6 +31013,10 @@
                             "published",
                             "archived"
                           ]
+                        },
+                        "is_private": {
+                          "default": false,
+                          "type": "boolean"
                         },
                         "show_artists": {
                           "type": "boolean"
@@ -28332,7 +31093,8 @@
                                 "enum": [
                                   "album",
                                   "ep",
-                                  "single"
+                                  "single",
+                                  "compilation"
                                 ]
                               },
                               "artwork_url": {
@@ -28387,10 +31149,12 @@
                         "description",
                         "tags",
                         "artwork_song_id",
+                        "artwork_key",
                         "artwork_album_id",
                         "content_type",
                         "list_type",
                         "status",
+                        "is_private",
                         "show_artists",
                         "show_writers",
                         "songs",
@@ -29328,7 +32092,7 @@
           "Backstage"
         ],
         "summary": "Restore a soft-deleted curated list (backstage)",
-        "description": "Authenticated, super-only, write-scoped. Requires a `write`-scope backstage token minted for a super user and an `Idempotency-Key` header.",
+        "description": "Authenticated, admin or super, write-scoped. Requires a `write`-scope backstage token minted for an admin and an `Idempotency-Key` header.",
         "security": [
           {
             "backstageBearerAuth": []
@@ -29393,9 +32157,6 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
-          "403": {
-            "description": "The token does not belong to a super user."
-          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -29415,7 +32176,7 @@
           "Backstage"
         ],
         "summary": "Permanently delete a trashed curated list (backstage)",
-        "description": "Authenticated, super-only, write-scoped. Requires a `write`-scope backstage token minted for a super user and an `Idempotency-Key` header. Irreversible — only allowed on an already soft-deleted list.",
+        "description": "Authenticated, admin or super, write-scoped. Requires a `write`-scope backstage token minted for an admin and an `Idempotency-Key` header. Irreversible — only allowed on an already soft-deleted list.",
         "security": [
           {
             "backstageBearerAuth": []
@@ -29475,9 +32236,6 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "description": "The token does not belong to a super user."
           },
           "409": {
             "description": "A request with this Idempotency-Key is already in progress."
@@ -30054,6 +32812,12 @@
                               }
                             ]
                           },
+                          "agent": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "action_data": {}
                         },
                         "required": [
@@ -30061,6 +32825,7 @@
                           "action",
                           "action_at",
                           "user",
+                          "agent",
                           "action_data"
                         ],
                         "additionalProperties": false
@@ -30176,6 +32941,12 @@
                               }
                             ]
                           },
+                          "agent": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "action_data": {}
                         },
                         "required": [
@@ -30183,6 +32954,7 @@
                           "action",
                           "action_at",
                           "user",
+                          "agent",
                           "action_data"
                         ],
                         "additionalProperties": false
@@ -30259,6 +33031,10 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "is_private": {
+                          "default": false,
+                          "type": "boolean"
                         },
                         "added_by": {
                           "anyOf": [
@@ -30708,6 +33484,7 @@
                         "title",
                         "released_at",
                         "published_at",
+                        "is_private",
                         "added_by",
                         "data",
                         "youtube_data",
