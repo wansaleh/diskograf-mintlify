@@ -44,6 +44,8 @@
             "pages": [
               "browse/artists",
               "browse/songs",
+              "browse/albums",
+              "browse/charts",
               "browse/labels",
               "browse/search",
               "browse/genres",

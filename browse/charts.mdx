@@ -1,0 +1,151 @@
+---
+title: "Charts"
+sidebarTitle: "Charts"
+description: "Read Diskograf's Top Songs, Top Artists, and Top Labels charts, and learn how each chart ranks Malaysian music."
+keywords: ["charts", "top songs", "top artists", "top labels", "ranking", "yearly chart", "all-time chart"]
+---
+
+Diskograf has three chart families: **Top Songs**, **Top Artists**, and **Top Labels**. Open them from the main menu.
+
+| Chart | Address | Who can see it |
+|---|---|---|
+| Current Top Songs | [`/top/songs`](https://diskograf.com/top/songs) | Signed-in members |
+| Yearly Top Songs | [`/top/history/year`](https://diskograf.com/top/history/year) | Everyone |
+| All-time Top Songs | [`/top/history/all`](https://diskograf.com/top/history/all) | Everyone |
+| Top Artists | [`/top/artists`](https://diskograf.com/top/artists) | Signed-in members |
+| Top Labels | [`/top/labels`](https://diskograf.com/top/labels) | Signed-in members |
+
+<Info>
+  Some charts need a free account. Visitors who are not signed in see a sign-in card over a blurred preview. The page title and filters stay visible. See [Accounts](/accounts) to sign in.
+</Info>
+
+## Top Songs
+
+Top Songs has three views: **Current**, **Yearly**, and **All time**. Switch between them with the chart tabs at the top of the page.
+
+<Tabs>
+  <Tab title="Current">
+    The current chart lists the **top 30** songs right now.
+
+    - **Who is eligible**: songs released in the last 60 days, or songs whose linked YouTube video was published in the last 60 days.
+    - **Ranking**: recent YouTube view growth, Spotify popularity, audience engagement, and release freshness.
+    - **Rank movement**: each row shows how many places the song moved since yesterday. New entries show **NEW**.
+    - **Refresh**: once a day at midnight, Malaysia time. The new chart can take a few minutes to appear.
+
+    Only the current chart needs a sign-in.
+  </Tab>
+  <Tab title="Yearly">
+    The yearly chart lists the **top 50** songs released in one year.
+
+    - **Ranking**: total YouTube views, daily views, Spotify popularity, and release recency.
+    - **Year**: pick any year from 1950 to the current year. The default is the current year.
+    - **Genre**: pick a genre to see that genre's chart for the year.
+
+    Yearly charts are public.
+  </Tab>
+  <Tab title="All time">
+    The all-time chart lists the **top 100** songs in the catalogue.
+
+    - **Ranking**: mainly total YouTube reach, with Spotify popularity and YouTube view rate.
+    - **Genre**: pick a genre to see that genre's all-time chart.
+
+    The all-time chart is public.
+  </Tab>
+</Tabs>
+
+### How the current chart ranks songs
+
+No single signal decides a rank. Diskograf combines four signals into one score, then sorts eligible songs by that score.
+
+| Signal | Source | What it measures |
+|---|---|---|
+| **View growth** | YouTube | Recent view gains. This shows how the audience grows. |
+| **Listening popularity** | Spotify | Spotify's popularity score for the track. |
+| **Audience engagement** | YouTube | Likes relative to views. |
+| **Release freshness** | Release timing | A boost for recent releases and newer videos. |
+
+The full explanation is at [How the current chart works](https://diskograf.com/top/songs/how-it-works). Open it from **How are ranks calculated?** on the chart.
+
+<AccordionGroup>
+  <Accordion title="Which songs can appear on the current chart?">
+    A song must be published and have artwork, a linked YouTube video, and view data. It must also be a recent release or have a recently published video.
+  </Accordion>
+  <Accordion title="Can an older song enter the chart?">
+    Yes. An older song can enter when its linked YouTube video was published in the last 60 days. A new official music video is the usual case.
+  </Accordion>
+  <Accordion title="Why does a song with more views rank lower?">
+    Total views do not decide the current rank. View growth, popularity, engagement, and freshness also count. A newer song with fast growth can pass an older song with more total views.
+  </Accordion>
+  <Accordion title="What happens when recent view data is missing?">
+    Diskograf uses the song's average view rate until it has enough recent view history.
+  </Accordion>
+  <Accordion title="Why did a rank change?">
+    Signals change as new data arrives. Songs also enter and leave the 60-day window. Ranks update after the daily refresh.
+  </Accordion>
+  <Accordion title="A song is missing from the chart. What can I do?">
+    Check the song page. The song needs a linked YouTube video and artwork. If the video or release date is wrong, choose **Suggest an edit**. See [Edit a song](/contribute/editing-songs).
+  </Accordion>
+</AccordionGroup>
+
+### Chart views and sharing
+
+- **Grid or list**: use the **View** switch to show the chart as artwork cards or as a list. The list shows the release date, views per day, duration, views, likes, and Spotify popularity.
+- **Share a rank**: on the unfiltered current chart, open the share menu on a song. Choose **Share image** to share a rank card, or **Download image** to save it.
+- **Chart badges on song pages**: a charting song shows its rank, such as **#3 in Top Songs**. It can also show how long it charted, such as **5 weeks in Top Songs** or **2 weeks at #1**.
+
+### Chart addresses
+
+Yearly and all-time charts have stable addresses. You can share or bookmark them.
+
+```text
+diskograf.com/top/history/year/2024
+diskograf.com/top/history/year/2024/genre/pop
+diskograf.com/top/history/all/genre/rock
+```
+
+## Top Artists
+
+Top Artists ranks the most credited artists in five roles:
+
+- Lead Performer
+- Composer
+- Lyricist
+- Producer
+- Mixing Engineer
+
+Each role shows its **top 10** artists. Artists rank by the number of distinct published songs that credit them in that role.
+
+You can filter the chart:
+
+- **Genre**: count only credits on songs in that genre.
+- **Year**: count only credits on songs released in that year.
+
+Choose **Show all** on a role to open the [Artists](/browse/artists) directory with that role filter.
+
+Filtered charts have their own address:
+
+```text
+diskograf.com/top/artists/genre/pop
+diskograf.com/top/artists/year/1995
+diskograf.com/top/artists/genre/pop/year/1995
+```
+
+## Top Labels
+
+Top Labels shows the **top 10** record labels. Each label shows up to ten of its highest-ranked songs. Labels rank by the summed Top Songs scores of their songs.
+
+Use **Chart period** to choose the songs under each label:
+
+- **Current top songs**: songs from the current chart window come first. The label's all-time top songs fill the rest. A label with no songs in the current window does not appear.
+- **Top songs of all time**: songs ranked by their all-time score. This view is at [`/top/labels/all-time`](https://diskograf.com/top/labels/all-time).
+
+The period changes the songs under each label. It does not change the label order.
+
+Click a label name to open its [label page](/browse/labels).
+
+## Chart data and limits
+
+- Charts count published songs only. Private songs and songs marked lost do not appear.
+- Charts use YouTube and Spotify data. A song without a linked YouTube video cannot enter the current chart.
+- Diskograf does not record every Malaysian release. Charts rank the songs in the catalogue only.
+- Developers can read chart data through the [Public API](/developers/public-api). Some chart routes need a token.
