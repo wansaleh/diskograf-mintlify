@@ -12,7 +12,7 @@ You can reach an artist in three ways:
 
 - **Artist directory**: open [Artists](https://diskograf.com/artists) and search.
 - **Header search**: search artist names and aliases from any page.
-- **Direct link**: unclaimed profiles use `diskograf.com/artist/{id}-{slug}`. A profile linked to a member account uses `diskograf.com/{username}`. The old artist URL redirects there.
+- **Direct link**: unclaimed profiles use `diskograf.com/artist/{id}-{slug}`. A profile linked to a member account uses `diskograf.com/@{username}`. Links to a claimed artist go straight there, and the old artist URL redirects.
 
 ## Filter the artist directory
 
@@ -36,6 +36,8 @@ An artist profile can include:
 - Genre breakdown
 - Full discography with credited roles
 - Associated acts, top collaborators, and labels when available
+- **Songs** and **Albums** tabs. See [Albums and lists](/browse/albums) for the album filters.
+- **Similar artists**, a row below the songs
 
 ### Filter an artist's works
 
@@ -44,7 +46,7 @@ You can narrow the works grid by:
 - Credit role
 - One or more genres
 - Collaborator: songs the artist shares with one other artist
-- Label: songs released on one label, where the artist is the lead performer
+- Label: songs released on one label, where the artist is the lead performer. The label filter has a search box.
 - Keyword search
 
 The sidebar lists the 10 artists this artist worked with most. Click one to see only their shared songs. The **Collaborator** filter lists every collaborator with a shared song count. Type a name to find one.
@@ -63,6 +65,15 @@ For example:
 diskograf.com/artist/{id}-{slug}?genre=ballad
 diskograf.com/artist/{id}-{slug}?with={collaborator-artist-id}
 ```
+
+## Similar artists
+
+The **Similar artists** row suggests artists close to this one. Diskograf matches them by:
+
+- Shared songs, genres, and eras
+- Associated acts
+- Active years, roles, songwriters, producers, and labels
+- Artist type: group or solo
 
 ## Artist aliases
 

@@ -8,7 +8,9 @@ Search finds songs, artists, and labels fast. Plain text is enough to start. Fil
 
 ## Basic Search
 
-Type a word or phrase in the search bar to search song titles. Partial matches work. The most relevant results come first.
+Type a word or phrase in the search bar to search song titles. Partial matches and small typos work. The most relevant results come first.
+
+The header search also finds artists, albums, labels, and curated lists. It keeps your last search. Use the arrow keys to move through results, and press **Esc** to close it.
 
 Ranking uses two signals:
 
@@ -24,8 +26,9 @@ Filters search beyond song titles. Each filter has a full form and a one-letter 
 | `artist:name` | `a:name` | `artist:siti` | Filter results to songs by a matching artist |
 | `artist:"first last"` | `a:"first last"` | `artist:"siti nurhaliza"` | Match a multi-word artist name exactly (requires quotes) |
 | `label:name` | `l:name` | `label:sony` | Filter results to songs released on a matching label |
-| `year:YYYY` | `y:YYYY` | `year:2020` | Return songs released in that exact year |
-| `decade:YYYY` | `d:YYYY` | `decade:1990` | Return songs released in any year of that decade |
+| `year:YYYY` | `y:YYYY` | `year:2020` | Return songs released in that exact year. A bare year such as `2020` also works. |
+| `decade:YYYY` | `d:YYYY` | `decade:1990` | Return songs released in any year of that decade. `1990s` and `90s` also work. |
+| `"exact phrase"` | | `"tanya sama itu hud hud"` | Match this exact phrase, with no typo tolerance |
 
 ### Artist name matching
 
