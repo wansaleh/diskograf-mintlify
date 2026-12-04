@@ -211,6 +211,17 @@
               "ms/browse/genres",
               "ms/browse/contributors"
             ]
+          },
+          {
+            "group": "Menyumbang",
+            "pages": [
+              "ms/contribute/overview",
+              "ms/contribute/adding-songs",
+              "ms/contribute/editing-songs",
+              "ms/contribute/credits",
+              "ms/contribute/artist-profiles",
+              "ms/contribute/history"
+            ]
           }
         ]
       }
