@@ -187,6 +187,19 @@
             ]
           }
         ]
+      },
+      {
+        "tab": "Bahasa Melayu",
+        "groups": [
+          {
+            "group": "Mula",
+            "pages": [
+              "ms/introduction",
+              "ms/quickstart",
+              "ms/accounts"
+            ]
+          }
+        ]
       }
     ]
   }
