@@ -198,6 +198,19 @@
               "ms/quickstart",
               "ms/accounts"
             ]
+          },
+          {
+            "group": "Melayari katalog",
+            "pages": [
+              "ms/browse/artists",
+              "ms/browse/songs",
+              "ms/browse/albums",
+              "ms/browse/charts",
+              "ms/browse/labels",
+              "ms/browse/search",
+              "ms/browse/genres",
+              "ms/browse/contributors"
+            ]
           }
         ]
       }

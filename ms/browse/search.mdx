@@ -1,0 +1,118 @@
+---
+title: "Cari dalam katalog"
+sidebarTitle: "Carian"
+description: "Kuasai sintaks carian Diskograf untuk mencari muzik Malaysia dengan teks biasa dan penapis berstruktur untuk artis, label, tahun dan dekad."
+keywords: ["carian", "penapis", "artis", "label", "tahun", "dekad", "sintaks carian"]
+---
+
+Carian mencari lagu, artis dan label dengan cepat. Teks biasa sudah cukup untuk bermula. Penapis mengecilkan keputusan apabila anda perlukan ketepatan.
+
+## Carian asas
+
+Taip perkataan atau frasa dalam bar carian untuk mencari tajuk lagu. Padanan separa dan salah taip kecil berfungsi. Keputusan paling relevan dipaparkan dahulu.
+
+Carian pada pengepala juga mencari artis, album, label dan senarai pilihan. Ia mengingati carian terakhir anda. Guna kekunci anak panah untuk bergerak antara keputusan, dan tekan **Esc** untuk menutupnya.
+
+Kedudukan keputusan menggunakan dua isyarat:
+
+- **Kepentingan katalog**: lagu dengan lebih banyak data kredit berada lebih tinggi.
+- **Aktiviti YouTube**: lagu dengan lebih banyak penglibatan YouTube berada lebih tinggi.
+
+## Penapis carian
+
+Penapis mencari melangkaui tajuk lagu. Setiap penapis mempunyai bentuk penuh dan singkatan satu huruf. Kedua-duanya berfungsi sama.
+
+| Penapis | Singkatan | Contoh | Fungsi |
+|---|---|---|---|
+| `artist:name` | `a:name` | `artist:siti` | Tapis keputusan kepada lagu oleh artis yang sepadan |
+| `artist:"first last"` | `a:"first last"` | `artist:"siti nurhaliza"` | Padankan nama artis berbilang perkataan dengan tepat (perlu petikan) |
+| `label:name` | `l:name` | `label:sony` | Tapis keputusan kepada lagu yang dikeluarkan oleh label yang sepadan |
+| `year:YYYY` | `y:YYYY` | `year:2020` | Pulangkan lagu yang dikeluarkan pada tahun tepat itu. Tahun sahaja seperti `2020` juga berfungsi. |
+| `decade:YYYY` | `d:YYYY` | `decade:1990` | Pulangkan lagu yang dikeluarkan pada mana-mana tahun dalam dekad itu. `1990s` dan `90s` juga berfungsi. |
+| `"exact phrase"` | | `"tanya sama itu hud hud"` | Padankan frasa tepat ini, tanpa toleransi salah taip |
+
+### Padanan nama artis
+
+Penapis artis memadankan nama separa dan alias yang diketahui. Jika seorang artis mempunyai beberapa nama, mana-mana satu akan sepadan.
+
+### Padanan nama label
+
+Penapis label juga memadankan nama separa. `label:rocket` sepadan dengan Rocketfuel Entertainment Sdn Bhd.
+
+## Menggabungkan penapis
+
+Anda boleh mencampur teks biasa dengan sebarang bilangan penapis. Susunan tidak penting.
+
+```text
+cinta artist:siti decade:2000
+```
+
+Ini memulangkan lagu 2000-an yang mempunyai "cinta" dalam tajuk oleh artis yang sepadan dengan "siti".
+
+Contoh lain:
+
+```text
+artist:"faizal tahir" year:2008
+```
+
+```text
+label:rocketfuel decade:1990
+```
+
+```text
+wings label:padu
+```
+
+Tiada had pada bilangan penapis.
+
+## Petua carian
+
+<AccordionGroup>
+  <Accordion title="Carian saya tiada keputusan">
+    Cuba langkah ini mengikut urutan:
+
+    1. **Buang penapis satu demi satu.** `year:2005 label:sony artist:ella` mungkin terlalu sempit. Buang penapis yang paling ketat dahulu.
+    2. **Semak ejaan anda.** Salah taip pada beberapa huruf pertama boleh menghalang padanan.
+    3. **Guna istilah yang lebih pendek.** Cuba perkataan paling tersendiri daripada tajuk.
+    4. **Guna penapis artis sahaja.** `artist:name` menunjukkan katalog penuh artis itu.
+  </Accordion>
+  <Accordion title="Bagaimana mencari nama artis berbilang perkataan?">
+    Bungkus nama dalam petikan berganda:
+
+    ```text
+    artist:"faizal tahir"
+    ```
+
+    Tanpa petikan, setiap perkataan ialah istilah berasingan. `artist:faizal tahir` menapis ikut "faizal" dan menambah "tahir" sebagai teks biasa.
+
+    Nama label berbilang perkataan berfungsi dengan cara yang sama:
+
+    ```text
+    label:"suria records"
+    ```
+  </Accordion>
+  <Accordion title="Bolehkah saya mencari ikut dekad dan bukan tahun tepat?">
+    Boleh. Guna `decade:` (singkatan `d:`) dengan tahun pertama dekad itu:
+
+    ```text
+    decade:1980
+    ```
+
+    Ini memulangkan lagu dari 1980 hingga 1989. Ia berguna apabila anda tahu zamannya tetapi tidak tahu tahunnya.
+
+    Anda boleh menggabungkannya dengan penapis lain:
+
+    ```text
+    artist:m.nasir decade:1990
+    ```
+  </Accordion>
+  <Accordion title="Mengapa sesetengah artis muncul lebih tinggi dalam keputusan?">
+    Kedudukan menggunakan **kepentingan katalog**, iaitu betapa lengkapnya sesuatu rekod. Ia juga menggunakan **aktiviti YouTube**, iaitu tontonan dan penglibatan. Artis yang didokumenkan dengan baik dan mempunyai saluran YouTube yang aktif berada lebih tinggi daripada entri yang kurang maklumat.
+
+    Untuk mencari artis yang kurang dikenali, guna penapis `artist:` dan bukan teks biasa. Ia melangkau kedudukan relevan dan memulangkan semua artis yang sepadan.
+  </Accordion>
+</AccordionGroup>
+
+<Note>
+  Bar carian ada pada setiap halaman. Klik padanya atau guna pintasan papan kekunci untuk membuka carian tanpa meninggalkan halaman.
+</Note>
