@@ -222,6 +222,14 @@
               "ms/contribute/artist-profiles",
               "ms/contribute/history"
             ]
+          },
+          {
+            "group": "Identiti artis",
+            "pages": [
+              "ms/identity/claiming-profile",
+              "ms/identity/verification",
+              "ms/identity/impersonation"
+            ]
           }
         ]
       }
