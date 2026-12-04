@@ -14,12 +14,15 @@ URLs follow simple patterns. Type them yourself or copy them from the address ba
 | --- | --- | --- |
 | Song | `/song/:songId` | `https://diskograf.com/song/12345` |
 | Unclaimed artist | `/artist/:artistId` | `https://diskograf.com/artist/589` |
-| Linked artist profile | `/:username` | `https://diskograf.com/norlisa` |
+| Linked artist profile | `/@username` | `https://diskograf.com/@norlisa` |
+| Album | `/album/:albumId` | `https://diskograf.com/album/42` |
+| Curated list | `/lists/:listId` | `https://diskograf.com/lists/7` |
 | Label | `/label/:labelId` | `https://diskograf.com/label/42` |
 | Genre | `/genre/:slug` | `https://diskograf.com/genre/pop` |
-| User profile | `/:username` | `https://diskograf.com/norlisa` |
+| Chart | `/top/songs`, `/top/history/year/:year` | `https://diskograf.com/top/history/year/2024` |
+| User profile | `/@username` | `https://diskograf.com/@norlisa` |
 
-These URLs are stable. IDs never change, and old slugs redirect. A linked artist profile uses the member's username path. The old `/artist/...` path redirects there.
+These URLs are stable. IDs never change, and old slugs redirect. A linked artist profile uses the member's `/@username` path. Old `/username` and `/artist/...` links redirect there.
 
 ## Social Preview Cards
 
