@@ -230,6 +230,21 @@
               "ms/identity/verification",
               "ms/identity/impersonation"
             ]
+          },
+          {
+            "group": "Akaun dan tetapan",
+            "pages": [
+              "ms/account/profile",
+              "ms/account/loved-songs",
+              "ms/account/privacy"
+            ]
+          },
+          {
+            "group": "Sokongan",
+            "pages": [
+              "ms/support/contact",
+              "ms/support/accessibility"
+            ]
           }
         ]
       }
